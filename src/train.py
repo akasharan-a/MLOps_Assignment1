@@ -45,6 +45,7 @@ from src.data_preprocessing import (
     save_clean_data,
 )
 
+RANDOM_STATE = 100
 MODELS_DIR = "models"
 MODEL_PATH = os.path.join(MODELS_DIR, "classifier.joblib")
 METADATA_PATH = os.path.join(MODELS_DIR, "model_metadata.json")
@@ -142,7 +143,7 @@ def get_model_configs():
     return [
         {
             "name": "Logistic Regression",
-            "estimator": LogisticRegression(max_iter=1000, random_state=42),
+            "estimator": LogisticRegression(max_iter=1000, random_state=RANDOM_STATE),
             "param_dist": {
                 "classifier__alpha": np.logspace(-2, 3, 20),
                 "classifier__solver": ["lbfgs"],
@@ -151,7 +152,7 @@ def get_model_configs():
         },
         {
             "name": "Random Forest",
-            "estimator": RandomForestClassifier(random_state=42),
+            "estimator": RandomForestClassifier(random_state=RANDOM_STATE),
             "param_dist": {
                 "classifier__n_estimators": [50, 100, 150, 200, 300],
                 "classifier__max_depth": [None, 3, 5, 7, 10],
