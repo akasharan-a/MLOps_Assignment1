@@ -1,0 +1,50 @@
+{
+  "best_model": "Logistic Regression",
+  "best_params": {
+    "classifier__solver": "lbfgs",
+    "classifier__alpha": 0.20691380811147891
+  },
+  "metrics": {
+    "accuracy": 0.8689,
+    "precision": 0.8333,
+    "recall": 0.8929,
+    "f1_score": 0.8621,
+    "roc_auc": 0.9632,
+    "cv_roc_auc": 0.9029
+  },
+  "features": [
+    "age",
+    "trestbps",
+    "chol",
+    "thalach",
+    "oldpeak",
+    "sex",
+    "cp",
+    "fbs",
+    "restecg",
+    "exang",
+    "slope",
+    "ca",
+    "thal"
+  ],
+  "all_results": [
+    {
+      "model": "Logistic Regression",
+      "accuracy": 0.8688524590163934,
+      "precision": 0.8333333333333334,
+      "recall": 0.8928571428571429,
+      "f1_score": 0.8620689655172413,
+      "roc_auc": 0.9632034632034633,
+      "cv_roc_auc": 0.9029188203101247
+    },
+    {
+      "model": "Random Forest",
+      "accuracy": 0.8688524590163934,
+      "precision": 0.8125,
+      "recall": 0.9285714285714286,
+      "f1_score": 0.8666666666666667,
+      "roc_auc": 0.9502164502164503,
+      "cv_roc_auc": 0.9053663727576768
+    }
+  ]
+}

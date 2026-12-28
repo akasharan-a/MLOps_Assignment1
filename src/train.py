@@ -13,6 +13,7 @@ import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
+import seaborn as sns
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -45,7 +46,7 @@ from src.data_preprocessing import (
 )
 
 MODELS_DIR = "models"
-MODEL_PATH = os.path.join(MODELS_DIR, "best_model.joblib")
+MODEL_PATH = os.path.join(MODELS_DIR, "classifier.joblib")
 METADATA_PATH = os.path.join(MODELS_DIR, "model_metadata.json")
 FIGURES_DIR = os.path.join("reports", "figures")
 EXPERIMENT_NAME = "heart-disease-classification"
@@ -105,6 +106,7 @@ def evaluate_model(model, X_test, y_test):
 def save_evaluation_plots(model_name, y_test, y_pred, y_prob, output_dir=FIGURES_DIR):
     """Save confusion matrix and ROC curve plots for a trained model."""
     os.makedirs(output_dir, exist_ok=True)
+    sns.set_style("darkgrid")
     safe_name = model_name.lower().replace(" ", "_")
 
     # Confusion Matrix
@@ -116,6 +118,7 @@ def save_evaluation_plots(model_name, y_test, y_pred, y_prob, output_dir=FIGURES
     disp.plot(ax=ax, cmap="Blues", colorbar=False)
     ax.set_title(f"Confusion Matrix - {model_name}")
     cm_path = os.path.join(output_dir, f"confusion_matrix_{safe_name}.png")
+    ax.grid(False)
     fig.tight_layout()
     fig.savefig(cm_path, dpi=150)
     plt.close(fig)
@@ -141,9 +144,8 @@ def get_model_configs():
             "name": "Logistic Regression",
             "estimator": LogisticRegression(max_iter=1000, random_state=42),
             "param_dist": {
-                "classifier__C": np.logspace(-3, 2, 20),
-                "classifier__penalty": ["l2"],
-                "classifier__solver": ["lbfgs", "liblinear"],
+                "classifier__alpha": np.logspace(-2, 3, 20),
+                "classifier__solver": ["lbfgs"],
             },
             "n_iter": 12,
         },
@@ -234,7 +236,11 @@ def train_and_track():
             mlflow.log_artifact(roc_path, artifact_path="plots")
 
             # Log trained pipeline artifact
-            mlflow.sklearn.log_model(tuned_model, artifact_path="model")
+            mlflow.sklearn.log_model(
+                tuned_model,
+                name="model",
+                skops_trusted_types=["numpy.dtype", "sklearn.tree._tree.Tree"],
+            )
 
             print(f"Best params: {search.best_params_}")
             print(

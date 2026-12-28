@@ -224,3 +224,4 @@ __marimo__/
 
 mlruns/
 data/raw/
+src/__pycache__/

@@ -134,7 +134,7 @@ def plot_feature_relationships(df, output_dir=FIGURES_DIR):
 def run_eda():
     """Run the full EDA workflow and save all plots."""
     os.makedirs(FIGURES_DIR, exist_ok=True)
-    sns.set_style("whitegrid")
+    sns.set_theme(style="darkgrid")  # Set a consistent style for all plots
 
     raw_df = load_raw_data()
     print("Raw dataset shape:", raw_df.shape)
