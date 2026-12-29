@@ -14,5 +14,5 @@ COPY models/ ./models/
 
 EXPOSE 8200
 
-# Run FastAPI with Uvicorn
-CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8200"]
+# Run FastAPI with Uvicorn (uses Render's $PORT if set, defaults to 8200)
+CMD ["sh", "-c", "uvicorn api.app:app --host 0.0.0.0 --port ${PORT:-8200}"]
