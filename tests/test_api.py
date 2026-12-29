@@ -90,6 +90,12 @@ def test_dashboard_endpoint(client):
     assert "Metrics &amp; Logs Dashboard" in response.text
 
 
+def test_mlflow_endpoint_returns_503_when_backend_down(client):
+    response = client.get("/mlflow")
+    assert response.status_code == 503
+    assert "MLflow UI backend is not running" in response.json()["detail"]
+
+
 def test_train_endpoint_triggers_pipeline(client, monkeypatch):
     import api.app as app_module
 

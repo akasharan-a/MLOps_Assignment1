@@ -11,10 +11,12 @@ from collections import Counter, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
+from api.dashboard import render_dashboard_html
 from src.data_preprocessing import clean_data, load_raw_data, save_clean_data
 from src.predict import MODEL_PATH, load_model, predict_patient
 from src.train import train_and_track
@@ -161,6 +163,7 @@ def root():
         "train": "/train",
         "metrics": "/metrics",
         "logs": "/logs",
+        "mlflow": "/mlflow",
     }
 
 
@@ -206,89 +209,68 @@ def get_logs():
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
     """Serve a lightweight HTML dashboard displaying live API metrics and request logs."""
-    metrics = get_metrics()
+    return HTMLResponse(content=render_dashboard_html(get_metrics(), recent_logs))
 
-    endpoint_rows = "".join(
-        f"<tr><td>{ep}</td><td>{cnt}</td></tr>"
-        for ep, cnt in sorted(metrics["requests_by_endpoint"].items())
-    ) or "<tr><td colspan='2'>No requests yet</td></tr>"
 
-    log_rows = "".join(
-        f"<tr>"
-        f"<td>{entry['timestamp']}</td>"
-        f"<td>{entry['method']}</td>"
-        f"<td>{entry['path']}</td>"
-        f"<td>{entry['status_code']}</td>"
-        f"<td>{entry['latency_ms']} ms</td>"
-        f"</tr>"
-        for entry in list(recent_logs)[:20]
-    ) or "<tr><td colspan='5'>No logs yet</td></tr>"
+MLFLOW_UI_URL = os.getenv("MLFLOW_UI_URL", "http://127.0.0.1:5000")
+SKIP_PROXY_HEADERS = {
+    "host",
+    "content-length",
+    "content-encoding",
+    "transfer-encoding",
+    "connection",
+}
 
-    pred_0 = metrics["predictions_by_class"].get("0", 0)
-    pred_1 = metrics["predictions_by_class"].get("1", 0)
 
-    html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta http-equiv="refresh" content="5">
-  <title>API Metrics & Logs Dashboard</title>
-  <style>
-    body {{ font-family: Arial, sans-serif; margin: 24px; background: #1e222a; color: #e5e9f0; }}
-    h1 {{ margin-bottom: 4px; }}
-    .sub {{ color: #9aa5b1; margin-top: 0; font-size: 14px; }}
-    .cards {{ display: flex; gap: 16px; flex-wrap: wrap; margin: 20px 0; }}
-    .card {{ background: #2b303b; padding: 16px 20px; border-radius: 8px; min-width: 160px; }}
-    .card .label {{ font-size: 12px; color: #9aa5b1; text-transform: uppercase; }}
-    .card .val {{ font-size: 26px; font-weight: bold; margin-top: 6px; }}
-    table {{ width: 100%; border-collapse: collapse; background: #2b303b; margin-top: 10px; }}
-    th, td {{
-      padding: 8px 12px;
-      border-bottom: 1px solid #3c4250;
-      text-align: left;
-      font-size: 14px;
-    }}
-    th {{ background: #343a46; }}
-    h2 {{ margin-top: 28px; }}
-  </style>
-</head>
-<body>
-  <h1>Heart Disease API — Metrics &amp; Logs Dashboard</h1>
-  <p class="sub">Auto-refreshes every 5 seconds | JSON endpoints: /metrics &amp; /logs</p>
+@app.api_route(
+    "/mlflow",
+    methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
+)
+@app.api_route(
+    "/mlflow/{path:path}",
+    methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
+)
+async def proxy_mlflow_ui(request: Request, path: str = ""):
+    """
+    Reverse-proxy requests under /mlflow to a local MLflow UI server.
+    Start MLflow UI with:
+      MLFLOW_ALLOW_FILE_STORE=true mlflow ui --backend-store-uri file:./mlruns \
+        --static-prefix /mlflow --port 5000
+    """
+    target_path = f"/mlflow/{path}" if path else "/mlflow/"
+    url = f"{MLFLOW_UI_URL.rstrip('/')}{target_path}"
+    if request.url.query:
+        url = f"{url}?{request.url.query}"
 
-  <div class="cards">
-    <div class="card">
-      <div class="label">Total Requests</div>
-      <div class="val">{metrics['total_requests']}</div>
-    </div>
-    <div class="card">
-      <div class="label">Avg Latency</div>
-      <div class="val">{metrics['average_latency_ms']} ms</div>
-    </div>
-    <div class="card">
-      <div class="label">Error Requests</div>
-      <div class="val">{metrics['error_requests']}</div>
-    </div>
-    <div class="card">
-      <div class="label">Predictions (0 / 1)</div>
-      <div class="val">{pred_0} / {pred_1}</div>
-    </div>
-  </div>
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in SKIP_PROXY_HEADERS}
+    body = await request.body()
 
-  <h2>Requests by Endpoint</h2>
-  <table>
-    <thead><tr><th>Endpoint</th><th>Count</th></tr></thead>
-    <tbody>{endpoint_rows}</tbody>
-  </table>
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            upstream = await client.request(
+                method=request.method,
+                url=url,
+                headers=headers,
+                content=body,
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "MLflow UI backend is not running. Start it with: "
+                "MLFLOW_ALLOW_FILE_STORE=true mlflow ui --backend-store-uri file:./mlruns "
+                f"--static-prefix /mlflow --port 5000 ({exc})"
+            ),
+        ) from exc
 
-  <h2>Recent Request Logs (latest 20)</h2>
-  <table>
-    <thead><tr><th>Timestamp</th><th>Method</th><th>Path</th><th>Status</th><th>Latency</th></tr></thead>
-    <tbody>{log_rows}</tbody>
-  </table>
-</body>
-</html>"""
-    return HTMLResponse(content=html)
+    resp_headers = {
+        k: v for k, v in upstream.headers.items() if k.lower() not in SKIP_PROXY_HEADERS
+    }
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        headers=resp_headers,
+    )
 
 
 @app.post("/predict", response_model=PredictionResponse)
