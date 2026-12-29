@@ -97,11 +97,11 @@ def evaluate_model(model, X_test, y_test):
     y_prob = model.predict_proba(X_test)[:, 1]
 
     metrics = {
-        "accuracy": float(accuracy_score(y_test, y_pred)),
-        "precision": float(precision_score(y_test, y_pred)),
-        "recall": float(recall_score(y_test, y_pred)),
-        "f1_score": float(f1_score(y_test, y_pred)),
-        "roc_auc": float(roc_auc_score(y_test, y_prob)),
+        "accuracy": round(float(accuracy_score(y_test, y_pred)), 3),
+        "precision": round(float(precision_score(y_test, y_pred)),3),
+        "recall": round(float(recall_score(y_test, y_pred)), 3),
+        "f1_score": round(float(f1_score(y_test, y_pred)), 3),
+        "roc_auc": round(float(roc_auc_score(y_test, y_prob)), 3),
     }
     return metrics, y_pred, y_prob
 
@@ -247,12 +247,12 @@ def train_and_track():
 
             print(f"Best params: {search.best_params_}")
             print(
-                f"CV ROC-AUC: {metrics['cv_roc_auc']:.4f} | "
-                f"Test Acc: {metrics['accuracy']:.4f} | "
-                f"Prec: {metrics['precision']:.4f} | "
-                f"Rec: {metrics['recall']:.4f} | "
-                f"F1: {metrics['f1_score']:.4f} | "
-                f"ROC-AUC: {metrics['roc_auc']:.4f}"
+                f"CV ROC-AUC: {metrics['cv_roc_auc']:.3f} | "
+                f"Test Acc: {metrics['accuracy']:.3f} | "
+                f"Prec: {metrics['precision']:.3f} | "
+                f"Rec: {metrics['recall']:.3f} | "
+                f"F1: {metrics['f1_score']:.3f} | "
+                f"ROC-AUC: {metrics['roc_auc']:.3f}"
             )
 
             results_summary.append({"model": name, **metrics})
@@ -266,7 +266,7 @@ def train_and_track():
 
     # Save best model pipeline using joblib
     joblib.dump(best_model, MODEL_PATH)
-    print(f"\nBest model selected: {best_model_name} (Test ROC-AUC = {best_roc_auc:.4f})")
+    print(f"\nBest model selected: {best_model_name} (Test ROC-AUC = {best_roc_auc:.3f})")
     print(f"Saved best model pipeline to: {MODEL_PATH}")
 
     # Save metadata JSON for easy inspection and API reporting
@@ -275,7 +275,7 @@ def train_and_track():
         "best_params": {k: (int(v) if isinstance(v, np.integer) else
                             float(v) if isinstance(v, np.floating) else v)
                         for k, v in best_params.items()},
-        "metrics": {k: round(v, 4) for k, v in best_metrics.items()},
+        "metrics": {k: round(v, 3) for k, v in best_metrics.items()},
         "features": feature_cols,
         "all_results": results_summary,
     }

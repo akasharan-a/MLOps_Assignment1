@@ -94,8 +94,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Heart Disease Risk Prediction API",
-    description="Predicts the risk of heart disease from patient clinical features.",
-    version="1.0.0",
+    description="Classify the risk of heart disease from clinical features.",
+    version="0.0.1",
     lifespan=lifespan,
 )
 
