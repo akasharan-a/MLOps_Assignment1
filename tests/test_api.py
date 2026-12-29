@@ -67,6 +67,29 @@ def test_predict_endpoint_invalid_input(client):
     assert response.status_code == 422
 
 
+def test_metrics_endpoint(client):
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    body = response.json()
+    assert "total_requests" in body
+    assert "average_latency_ms" in body
+    assert "requests_by_endpoint" in body
+
+
+def test_logs_endpoint(client):
+    response = client.get("/logs")
+    assert response.status_code == 200
+    body = response.json()
+    assert "logs" in body
+    assert body["count"] >= 1
+
+
+def test_dashboard_endpoint(client):
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "Metrics &amp; Logs Dashboard" in response.text
+
+
 def test_train_endpoint_triggers_pipeline(client, monkeypatch):
     import api.app as app_module
 

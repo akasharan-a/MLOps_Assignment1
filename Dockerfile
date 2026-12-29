@@ -8,6 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy source code, API code, and trained model artifacts
 COPY src/ ./src/
+COPY data/ ./data/
 COPY api/ ./api/
 COPY models/ ./models/
 

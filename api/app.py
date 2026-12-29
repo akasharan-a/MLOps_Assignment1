@@ -1,15 +1,18 @@
 """
 FastAPI service for Heart Disease risk prediction.
-Exposes /health, /model-info, /predict, and /train endpoints.
+Exposes /, /health, /model-info, /predict, /train, /metrics, /logs, and /dashboard.
 """
 
 import json
 import logging
 import os
 import time
+from collections import Counter, deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from src.data_preprocessing import clean_data, load_raw_data, save_clean_data
@@ -28,6 +31,17 @@ METADATA_PATH = os.path.join("models", "model_metadata.json")
 # In-memory holders populated on startup
 model = None
 model_metadata = {}
+
+# Simple in-memory API metrics and recent request logs
+api_stats = {
+    "total_requests": 0,
+    "error_requests": 0,
+    "total_latency_ms": 0.0,
+    "requests_by_endpoint": Counter(),
+    "requests_by_status": Counter(),
+    "predictions_by_class": Counter(),
+}
+recent_logs = deque(maxlen=50)
 
 
 class PatientInput(BaseModel):
@@ -96,25 +110,41 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Heart Disease Risk Prediction API",
-    description="Classify the risk of heart disease from clinical features.",
-    version="0.0.1",
+    description="Predicts the risk of heart disease from patient clinical features.",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
-    """Log every incoming HTTP request with status code and latency."""
+    """Log every HTTP request and update in-memory metrics and recent logs."""
     start = time.time()
     response = await call_next(request)
-    duration_ms = (time.time() - start) * 1000
-    logger.info(
-        "%s %s -> %d (%.2f ms)",
-        request.method,
-        request.url.path,
-        response.status_code,
-        duration_ms,
+    duration_ms = round((time.time() - start) * 1000, 2)
+
+    path = request.url.path
+    status = response.status_code
+
+    # Skip dashboard polling from inflating endpoint stats unnecessarily
+    api_stats["total_requests"] += 1
+    api_stats["total_latency_ms"] += duration_ms
+    api_stats["requests_by_endpoint"][path] += 1
+    api_stats["requests_by_status"][str(status)] += 1
+    if status >= 400:
+        api_stats["error_requests"] += 1
+
+    recent_logs.appendleft(
+        {
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "method": request.method,
+            "path": path,
+            "status_code": status,
+            "latency_ms": duration_ms,
+        }
     )
+
+    logger.info("%s %s -> %d (%.2f ms)", request.method, path, status, duration_ms)
     return response
 
 
@@ -124,10 +154,13 @@ def root():
     return {
         "message": "Heart Disease Risk Prediction API",
         "docs": "/docs",
+        "dashboard": "/dashboard",
         "health": "/health",
         "model_info": "/model-info",
         "predict": "/predict",
         "train": "/train",
+        "metrics": "/metrics",
+        "logs": "/logs",
     }
 
 
@@ -148,6 +181,116 @@ def get_model_info():
     return model_metadata
 
 
+@app.get("/metrics")
+def get_metrics():
+    """Return live in-memory API metrics as JSON."""
+    total = api_stats["total_requests"]
+    avg_latency = round(api_stats["total_latency_ms"] / total, 2) if total > 0 else 0.0
+    return {
+        "total_requests": total,
+        "error_requests": api_stats["error_requests"],
+        "average_latency_ms": avg_latency,
+        "total_predictions": sum(api_stats["predictions_by_class"].values()),
+        "predictions_by_class": dict(api_stats["predictions_by_class"]),
+        "requests_by_endpoint": dict(api_stats["requests_by_endpoint"]),
+        "requests_by_status": dict(api_stats["requests_by_status"]),
+    }
+
+
+@app.get("/logs")
+def get_logs():
+    """Return the most recent API request logs."""
+    return {"count": len(recent_logs), "logs": list(recent_logs)}
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard():
+    """Serve a lightweight HTML dashboard displaying live API metrics and request logs."""
+    metrics = get_metrics()
+
+    endpoint_rows = "".join(
+        f"<tr><td>{ep}</td><td>{cnt}</td></tr>"
+        for ep, cnt in sorted(metrics["requests_by_endpoint"].items())
+    ) or "<tr><td colspan='2'>No requests yet</td></tr>"
+
+    log_rows = "".join(
+        f"<tr>"
+        f"<td>{entry['timestamp']}</td>"
+        f"<td>{entry['method']}</td>"
+        f"<td>{entry['path']}</td>"
+        f"<td>{entry['status_code']}</td>"
+        f"<td>{entry['latency_ms']} ms</td>"
+        f"</tr>"
+        for entry in list(recent_logs)[:20]
+    ) or "<tr><td colspan='5'>No logs yet</td></tr>"
+
+    pred_0 = metrics["predictions_by_class"].get("0", 0)
+    pred_1 = metrics["predictions_by_class"].get("1", 0)
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="refresh" content="5">
+  <title>API Metrics & Logs Dashboard</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; margin: 24px; background: #1e222a; color: #e5e9f0; }}
+    h1 {{ margin-bottom: 4px; }}
+    .sub {{ color: #9aa5b1; margin-top: 0; font-size: 14px; }}
+    .cards {{ display: flex; gap: 16px; flex-wrap: wrap; margin: 20px 0; }}
+    .card {{ background: #2b303b; padding: 16px 20px; border-radius: 8px; min-width: 160px; }}
+    .card .label {{ font-size: 12px; color: #9aa5b1; text-transform: uppercase; }}
+    .card .val {{ font-size: 26px; font-weight: bold; margin-top: 6px; }}
+    table {{ width: 100%; border-collapse: collapse; background: #2b303b; margin-top: 10px; }}
+    th, td {{
+      padding: 8px 12px;
+      border-bottom: 1px solid #3c4250;
+      text-align: left;
+      font-size: 14px;
+    }}
+    th {{ background: #343a46; }}
+    h2 {{ margin-top: 28px; }}
+  </style>
+</head>
+<body>
+  <h1>Heart Disease API — Metrics &amp; Logs Dashboard</h1>
+  <p class="sub">Auto-refreshes every 5 seconds | JSON endpoints: /metrics &amp; /logs</p>
+
+  <div class="cards">
+    <div class="card">
+      <div class="label">Total Requests</div>
+      <div class="val">{metrics['total_requests']}</div>
+    </div>
+    <div class="card">
+      <div class="label">Avg Latency</div>
+      <div class="val">{metrics['average_latency_ms']} ms</div>
+    </div>
+    <div class="card">
+      <div class="label">Error Requests</div>
+      <div class="val">{metrics['error_requests']}</div>
+    </div>
+    <div class="card">
+      <div class="label">Predictions (0 / 1)</div>
+      <div class="val">{pred_0} / {pred_1}</div>
+    </div>
+  </div>
+
+  <h2>Requests by Endpoint</h2>
+  <table>
+    <thead><tr><th>Endpoint</th><th>Count</th></tr></thead>
+    <tbody>{endpoint_rows}</tbody>
+  </table>
+
+  <h2>Recent Request Logs (latest 20)</h2>
+  <table>
+    <thead><tr><th>Timestamp</th><th>Method</th><th>Path</th><th>Status</th><th>Latency</th></tr></thead>
+    <tbody>{log_rows}</tbody>
+  </table>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
 @app.post("/predict", response_model=PredictionResponse)
 def predict(patient: PatientInput):
     """Predict heart disease risk for a single patient record."""
@@ -155,6 +298,7 @@ def predict(patient: PatientInput):
         raise HTTPException(status_code=503, detail="Model is not loaded yet.")
 
     result = predict_patient(model, patient.model_dump())
+    api_stats["predictions_by_class"][str(result["prediction"])] += 1
     logger.info(
         "Prediction=%d (confidence=%.4f)",
         result["prediction"],
