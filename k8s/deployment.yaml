@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlops-assignment-1
+  labels:
+    app: mlops-assignment-1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mlops-assignment-1
+  template:
+    metadata:
+      labels:
+        app: mlops-assignment-1
+    spec:
+      containers:
+        - name: mlops-assignment-1
+          image: heart-disease-api:latest
+          # Use local Docker image when running on Minikube / Docker Desktop
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8200
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8200
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8200
+            initialDelaySeconds: 20
+            periodSeconds: 20
