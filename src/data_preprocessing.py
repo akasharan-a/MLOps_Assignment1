@@ -3,7 +3,7 @@ Basic data loading and cleaning functions for the Heart Disease UCI dataset.
 """
 
 import os
-import numpy as np
+
 import pandas as pd
 
 RAW_DATA_PATH = os.path.join("data", "raw", "heart_disease.csv")

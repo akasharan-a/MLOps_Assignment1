@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+mlruns/
+.git/
+.gitignore
+notebooks/
+screenshots/
+reports/
+tests/
+*.md

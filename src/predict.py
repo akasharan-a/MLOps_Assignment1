@@ -4,12 +4,13 @@ and make predictions on a single patient record.
 """
 
 import os
+
 import joblib
 import pandas as pd
 
 from src.data_preprocessing import CATEGORICAL_COLUMNS, NUMERIC_COLUMNS
 
-MODEL_PATH = os.path.join("models", "best_model.joblib")
+MODEL_PATH = os.path.join("models", "classifier.joblib")
 FEATURE_COLUMNS = NUMERIC_COLUMNS + CATEGORICAL_COLUMNS
 
 

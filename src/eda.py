@@ -4,7 +4,9 @@ Generates and saves plots in reports/figures/.
 """
 
 import os
+
 import matplotlib
+
 matplotlib.use("Agg")  # Use non-interactive backend for saving plots
 import matplotlib.pyplot as plt
 import seaborn as sns
