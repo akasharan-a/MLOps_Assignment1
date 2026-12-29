@@ -58,3 +58,30 @@ def test_predict_endpoint_invalid_input(client):
     bad_payload["age"] = 999  # exceeds max validation bound
     response = client.post("/predict", json=bad_payload)
     assert response.status_code == 422
+
+
+def test_train_endpoint_triggers_pipeline(client, monkeypatch):
+    import api.app as app_module
+
+    called = {"prep": False, "train": False, "reload": False}
+
+    monkeypatch.setattr(app_module, "load_raw_data", lambda: None)
+    monkeypatch.setattr(app_module, "clean_data", lambda df: df)
+
+    def fake_save(_df):
+        called["prep"] = True
+
+    def fake_train():
+        called["train"] = True
+
+    def fake_reload():
+        called["reload"] = True
+
+    monkeypatch.setattr(app_module, "save_clean_data", fake_save)
+    monkeypatch.setattr(app_module, "train_and_track", fake_train)
+    monkeypatch.setattr(app_module, "load_artifacts", fake_reload)
+
+    response = client.post("/train")
+    assert response.status_code == 200
+    assert response.json()["status"] == "trained"
+    assert all(called.values())

@@ -1,6 +1,6 @@
 """
 FastAPI service for Heart Disease risk prediction.
-Exposes /health, /model-info, and /predict endpoints.
+Exposes /health, /model-info, /predict, and /train endpoints.
 """
 
 import json
@@ -12,7 +12,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from src.data_preprocessing import clean_data, load_raw_data, save_clean_data
 from src.predict import MODEL_PATH, load_model, predict_patient
+from src.train import train_and_track
 
 # Configure simple structured logging for API requests
 logging.basicConfig(
@@ -146,3 +148,27 @@ def predict(patient: PatientInput):
         result["confidence"],
     )
     return result
+
+
+@app.post("/train")
+def retrain_model():
+    """Run data preprocessing, retrain models with MLflow, and reload the best model."""
+    try:
+        logger.info("Starting data preprocessing and retraining pipeline...")
+        raw_df = load_raw_data()
+        cleaned_df = clean_data(raw_df)
+        save_clean_data(cleaned_df)
+
+        train_and_track()
+        load_artifacts()
+
+        return {
+            "status": "trained",
+            "best_model": model_metadata.get("best_model"),
+            "metrics": model_metadata.get("metrics"),
+        }
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Training pipeline failed")
+        raise HTTPException(status_code=500, detail=f"Training failed: {exc}") from exc
