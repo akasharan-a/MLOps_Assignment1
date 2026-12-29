@@ -118,6 +118,19 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+@app.get("/")
+def root():
+    """Welcome endpoint listing available API routes."""
+    return {
+        "message": "Heart Disease Risk Prediction API",
+        "docs": "/docs",
+        "health": "/health",
+        "model_info": "/model-info",
+        "predict": "/predict",
+        "train": "/train",
+    }
+
+
 @app.get("/health")
 def health_check():
     """Simple liveness/readiness check."""

@@ -28,6 +28,13 @@ def client():
         yield test_client
 
 
+def test_root_endpoint(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["docs"] == "/docs"
+
+
 def test_health_endpoint(client):
     response = client.get("/health")
     assert response.status_code == 200
